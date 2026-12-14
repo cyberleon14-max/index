@@ -30,12 +30,14 @@ button.sec,.btn{background:transparent;color:var(--tx);border:1px solid var(--bd
 .row .v{flex:1;min-width:0;border:0;border-bottom:1px solid #000;min-height:6.4mm;padding:0 2px;font:bold 14pt Arial,sans-serif;background:transparent;color:#000;border-radius:0}
 .row.para .v{background:#f4effa}
 .row small{font-size:7pt}
+.row .auto{display:flex;align-items:center;gap:3px;font-size:8pt;color:#444;cursor:pointer;white-space:nowrap}
+.auto input{margin:0}
 .obs{border-top:1px solid #000;border-bottom:1px solid #000;text-align:center;font-size:9.5pt;font-weight:bold;margin:0 -4mm}
 .obsbox{border:0;height:6mm;width:100%;font:10pt Arial,sans-serif;background:transparent;color:#000;padding:0 2px}
 .invalid{outline:2px solid #d33}
 @media print{
  @page{size:A4;margin:0}
- html,body{background:#fff}.bar,.hint{display:none!important}
+ html,body{background:#fff}.bar,.hint,.row .auto{display:none!important}
  #wrap{zoom:1!important;width:210mm}.page{margin:0;break-inside:avoid}
  .row.para .v{background:none}
 }
@@ -43,6 +45,7 @@ button.sec,.btn{background:transparent;color:var(--tx);border:1px solid var(--bd
 <div class="bar">
  <label for="n">Vias nesta folha (1–5)<input id="n" type="number" min="1" max="5" value="5" style="width:90px"></label>
  <label for="all">Preencher “Para” em todas<input id="all" list="dl" placeholder="Escolha ou digite" style="width:260px"></label>
+ <label for="autoAll" style="flex-direction:row;align-items:center"><input id="autoAll" type="checkbox">Data e hora automáticas em todas</label>
  <button id="print">Imprimir / Salvar PDF</button>
  <button class="sec" id="hist">Exportar histórico (JSON)</button>
  <label class="btn" for="logo" tabindex="0" style="flex-direction:row">Logo…<input id="logo" type="file" accept="image/*" hidden></label>
@@ -56,10 +59,11 @@ button.sec,.btn{background:transparent;color:var(--tx);border:1px solid var(--bd
 const DE="Leonardo Recep. Coração";
 const OPTS=["Stael (Auditoria Interna Assistencial)","Fernanda (Recep. Santa Casa)","Renata Maria da Silva (Faturamento)","Ludimila Aparecida Rocha (Faturamento)","Priscila Faciroli (Faturamento)","Karina Egydio de Castro (Faturamento)"];
 const K="remessa.v2",KL="remessa.logo",KH="remessa.hist";
+const SEM_DATA="\u00a0\u00a0\u00a0\u00a0/\u00a0\u00a0\u00a0\u00a0/", SEM_HORA="\u00a0\u00a0\u00a0\u00a0:";
 const $=id=>document.getElementById(id), p2=x=>String(x).padStart(2,"0");
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
-let st=Object.assign({n:5,para:["","","","",""],ent:["","","","",""],obs:["","","","",""]},store.get(K,{}));
+let st=Object.assign({n:5,para:["","","","",""],ent:["","","","",""],obs:["","","","",""],auto:[false,false,false,false,false]},store.get(K,{}));
 const save=()=>store.set(K,st);
 function stamp(){const d=new Date();return{d:`${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()}`,h:`${p2(d.getHours())}:${p2(d.getMinutes())}`}}
 const msg=(t,e)=>{$("msg").textContent=t;$("msg").className="msg"+(e?" err":"")};
@@ -74,32 +78,38 @@ for(let i=0;i<5;i++){
   <div class="col">
    <div class="row"><label>De:</label><span class="v" style="display:flex;align-items:center">${DE}</span><small>(setor)</small></div>
    <div class="row para"><label for="p${i}">Para:</label><input class="v" id="p${i}" list="dl" autocomplete="off" value="${esc(st.para[i])}"><small>(setor)</small></div>
-   <div class="row"><label>Data:</label><span class="v dt"></span></div>
+   <div class="row"><label>Data:</label><span class="v dt"></span><label class="auto"><input type="checkbox" id="a${i}" aria-label="Preencher data e hora da via ${i+1}" ${st.auto[i]?"checked":""}>automático</label></div>
    <div class="row"><label>Horário:</label><span class="v hr"></span></div>
   </div>
   <div class="col">
    <div class="row"><label for="e${i}">Entregue por:</label><input class="v" id="e${i}" value="${esc(st.ent[i])}"></div>
    <div class="row"><label>Recebido por:</label><span class="v"></span></div>
-   <div class="row"><label>Data:</label><span class="v">&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;/</span></div>
-   <div class="row"><label>Horário:</label><span class="v">&nbsp;&nbsp;&nbsp;&nbsp;:</span></div>
+   <div class="row"><label>Data:</label><span class="v">${SEM_DATA}</span></div>
+   <div class="row"><label>Horário:</label><span class="v">${SEM_HORA}</span></div>
   </div>
  </div>
  <div class="obs">OBSERVAÇÕES</div><input class="obsbox" id="o${i}" aria-label="Observações da via ${i+1}" value="${esc(st.obs[i])}"></div>`);
 }
 const slips=[...document.querySelectorAll(".slip")];
 let frozen=null;
-function tick(){const t=frozen||stamp();slips.forEach(s=>{s.querySelector(".dt").textContent=t.d;s.querySelector(".hr").textContent=t.h});
+function tick(){const t=frozen||stamp();slips.forEach((s,i)=>{
+  s.querySelector(".dt").textContent=st.auto[i]?t.d:SEM_DATA;
+  s.querySelector(".hr").textContent=st.auto[i]?t.h:SEM_HORA});
  $("clk").textContent=(frozen?"Congelado: ":"Agora: ")+t.d+" "+t.h}
+function syncAll(){const v=st.auto.slice(0,st.n);$("autoAll").checked=v.every(Boolean);
+ $("autoAll").indeterminate=v.some(Boolean)&&!v.every(Boolean)}
 function vias(){st.n=Math.min(5,Math.max(1,parseInt($("n").value)||1));$("n").value=st.n;
- slips.forEach((s,i)=>s.style.display=i<st.n?"":"none");save();fit()}
+ slips.forEach((s,i)=>s.style.display=i<st.n?"":"none");save();syncAll();fit()}
 function fit(){const w=document.documentElement.clientWidth,pw=$("wrap").offsetWidth||794;
  $("wrap").style.zoom=w<pw+16?Math.max(.3,(w-16)/pw):1}
 slips.forEach((s,i)=>{
  const bind=(sel,key)=>s.querySelector(sel).addEventListener("input",e=>{st[key][i]=e.target.value;e.target.classList.remove("invalid");save()});
  bind(`#p${i}`,"para");bind(`#e${i}`,"ent");bind(`#o${i}`,"obs");
+ $("a"+i).onchange=e=>{st.auto[i]=e.target.checked;save();syncAll();tick()};
 });
 $("n").oninput=vias;
 $("all").onchange=e=>{slips.forEach((s,i)=>{st.para[i]=e.target.value;s.querySelector(`#p${i}`).value=e.target.value});save()};
+$("autoAll").onchange=e=>{st.auto=st.auto.map((_,i)=>e.target.checked);slips.forEach((s,i)=>$("a"+i).checked=st.auto[i]);save();syncAll();tick()};
 $("print").onclick=()=>{
  const n=st.n,miss=[];
  for(let i=0;i<n;i++){const el=$("p"+i);if(!st.para[i].trim()){miss.push(i+1);el.classList.add("invalid")}}
@@ -107,9 +117,9 @@ $("print").onclick=()=>{
   if(!confirm(`Via(s) ${miss.join(", ")} sem destinatário. Imprimir mesmo assim?`))return}
  else if(!confirm(`Imprimir ${n} via(s)?`))return;
  frozen=stamp();tick();
- const h=store.get(KH,[]);h.push({quando:`${frozen.d} ${frozen.h}`,de:DE,vias:st.para.slice(0,n).map((p,i)=>({para:p,entregue_por:st.ent[i],obs:st.obs[i]}))});
+ const h=store.get(KH,[]);h.push({quando:`${frozen.d} ${frozen.h}`,de:DE,vias:st.para.slice(0,n).map((p,i)=>({para:p,entregue_por:st.ent[i],obs:st.obs[i],data:st.auto[i]?frozen.d:"",horario:st.auto[i]?frozen.h:""}))});
  store.set(KH,h.slice(-300));
- msg("Hora congelada no momento da impressão e registrada no histórico.");
+ msg("Impressão registrada no histórico. Data e hora saem apenas nas vias marcadas.");
  window.print();frozen=null;tick();
 };
 $("hist").onclick=()=>{const h=store.get(KH,[]);if(!h.length){msg("Histórico vazio.");return}
@@ -117,9 +127,9 @@ $("hist").onclick=()=>{const h=store.get(KH,[]);if(!h.length){msg("Histórico va
  a.download="historico-remessas.json";a.click();URL.revokeObjectURL(a.href)};
 $("logo").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
  r.onload=()=>{store.set(KL,r.result)?(msg("Logo salva. Recarregando…"),location.reload()):msg("Imagem grande demais para salvar.",true)};r.readAsDataURL(f)};
-$("clear").onclick=()=>{if(!confirm("Limpar destinatários, entregador e observações?"))return;
- st=Object.assign(st,{para:["","","","",""],ent:["","","","",""],obs:["","","","",""]});save();
- slips.forEach((s,i)=>{s.querySelector(`#p${i}`).value="";s.querySelector(`#e${i}`).value="";s.querySelector(`#o${i}`).value=""});$("all").value=""};
+$("clear").onclick=()=>{if(!confirm("Limpar destinatários, entregador, observações e marcações de data/hora?"))return;
+ st=Object.assign(st,{para:["","","","",""],ent:["","","","",""],obs:["","","","",""],auto:[false,false,false,false,false]});save();
+ slips.forEach((s,i)=>{s.querySelector(`#p${i}`).value="";s.querySelector(`#e${i}`).value="";s.querySelector(`#o${i}`).value="";$("a"+i).checked=false});$("all").value="";syncAll();tick()};
 window.addEventListener("beforeprint",()=>{if(!frozen)tick()});
 window.addEventListener("resize",fit);
 $("n").value=st.n;tick();setInterval(()=>{if(!frozen)tick()},15000);vias();
